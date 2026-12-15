@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
@@ -59,6 +59,45 @@ class ApiTests(SimpleTestCase):
     def test_invalid(self):
         for query in [{}, dict(self.query, start="Toronto, ON"), dict(self.query, initial_price="NaN")]:
             self.assertEqual(self.client.get("/private/fuel-planner/api/route", query).status_code, 400)
+
+    @patch("planner.route.requests.get")
+    def test_distance_limit_uses_one_fallback_and_caches_map(self, get):
+        primary = Mock(status_code=400)
+        primary.json.return_value = {"error_code": 154}
+        fallback = Mock(status_code=200)
+        fallback.json.return_value = {"code": "Ok", "routes": [{
+            "distance": 160934.4, "geometry": {"type": "LineString", "coordinates": [[-90, 40], [-89, 40]]}}]}
+        get.side_effect = [primary, fallback]
+        response = self.client.get("/private/fuel-planner/api/route", self.query)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["distance_miles"], 100)
+        self.assertEqual(data["route"]["coordinates"], [[-90, 40], [-89, 40]])
+        self.assertContains(self.client.get(data["map_url"]), "Fuel plan")
+        self.client.get("/private/fuel-planner/api/route", dict(self.query, initial_price="3.2"))
+        self.assertEqual(get.call_count, 2)
+        self.assertIn("/route/v1/driving/", get.call_args_list[1].args[0])
+
+    @patch("planner.route.requests.get")
+    def test_disconnected_route_does_not_retry(self, get):
+        get.return_value.status_code = 400
+        get.return_value.json.return_value = {"error_code": 171}
+        response = self.client.get("/private/fuel-planner/api/route", self.query)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("No connected driving route", response.json()["error"])
+        get.assert_called_once()
+
+    @patch("planner.route.requests.get")
+    def test_failed_fallback_returns_a_route_error(self, get):
+        primary = Mock(status_code=400)
+        primary.json.return_value = {"error_code": 154}
+        fallback = Mock(status_code=400)
+        fallback.json.return_value = {"code": "NoRoute"}
+        get.side_effect = [primary, fallback]
+        response = self.client.get("/private/fuel-planner/api/route", self.query)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("No connected driving route", response.json()["error"])
+        self.assertEqual(get.call_count, 2)
 
 
     def test_planner_prefill(self):

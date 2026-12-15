@@ -19,13 +19,13 @@ The vehicle has a 500-mile range and achieves 10 miles per gallon. The API retur
 | Respect a maximum range of 500 miles | Tracks available range throughout the trip and rejects routes without sufficient station coverage. |
 | Calculate fuel costs at 10 mpg | Returns gallons consumed, purchases at each stop, and total purchase cost. An optional starting-fuel price includes the value of starting fuel consumed. |
 | Use the supplied fuel-price file | Builds the local catalog from the committed CSV; the supplied file produces 6,044 distinct stations. |
-| Keep external routing calls low | Normally one Valhalla request per uncached city pair; route geometry and complete plans are cached for one hour. |
+| Keep external routing calls low | One Valhalla request per uncached city pair, with one OSRM fallback request if Valhalla rejects the distance; route geometry and complete plans are cached for one hour. |
 | Demonstrate the API with Postman | Six live-site requests cover a multi-stop trip, map retrieval, repeated-plan consistency, a short trip, city suggestions and rejection of a Canadian origin. |
 
 ## Stack and architecture
 
 - Django 6.1.4; Python 3.13 used for local development.
-- Valhalla for driving directions and distance.
+- Valhalla for driving directions and distance, with OSRM as a fallback for its route-distance limit.
 - GeoNames city data through `geonamescache`, avoiding external geocoding requests.
 - NumPy, Shapely and PyProj for route/station spatial calculations.
 - Redis for shared route and map storage in production; file caching for local development without Redis.
@@ -39,6 +39,7 @@ Browser / Postman
             -> Local city and station catalog
             -> Redis route/plan cache
             -> Valhalla on a route-cache miss
+                -> OSRM only when Valhalla rejects route distance
 ```
 
 The proxy attaches a server-only `X-Planner-Key` header. Direct Django requests require that header; public requests through the portfolio do not. The application is unlisted, not visitor-authenticated: anyone with the portfolio URL can use the planner and its API.
@@ -167,9 +168,9 @@ Two cache layers are used for one hour:
 - Driving geometry and distance are cached by city-pair coordinates.
 - Complete plans are cached by normalized cities and optional starting-fuel price.
 
-A repeated request uses its cached plan. Changing only `initial_price` can reuse the cached driving geometry. Under normal sequential requests, an uncached city pair makes one Valhalla HTTP request; cached routes make none. Concurrent cache misses can still cause duplicate upstream requests because there is no distributed request lock. OpenStreetMap tile requests and map-library downloads are separate browser requests, not routing API calls.
+A repeated request uses its cached plan. Changing only `initial_price` can reuse the cached driving geometry. Under normal sequential requests, an uncached city pair makes one Valhalla HTTP request. If Valhalla returns distance-limit error 154, one additional OSRM request retrieves the entire driving route as GeoJSON. Both providers' results use the same route cache, so repeated cached routes make no external routing calls. Disconnected-road errors do not trigger a fallback. Concurrent cache misses can still cause duplicate upstream requests because there is no distributed request lock. OpenStreetMap tile requests and map-library downloads are separate browser requests, not routing API calls.
 
-The assessment uses `https://valhalla1.openstreetmap.de/route`. Availability, rate limits and response time depend on that external demo service. No fixed latency benchmark is claimed.
+The assessment uses `https://valhalla1.openstreetmap.de/route` and the [OSRM demo route service](https://project-osrm.org/docs/v5.24.0/api/) as its distance-limit fallback. The observed Valhalla demo limit is 1,500,000 meters between input locations; this is separate from the vehicle's 500-mile fuel range. Availability, rate limits and response time depend on the external demo services. A location in the city catalog does not guarantee a connected drive or sufficient fuel-station coverage. No fixed latency benchmark is claimed.
 
 ## Tests and demonstration
 
@@ -179,7 +180,7 @@ From `services/fuel-planner`:
 .venv/bin/python manage.py test
 ```
 
-The 13 tests cover range boundaries, unreachable stations, cheaper-station purchase decisions, spatial filtering, valid/invalid inputs, route caching, map rendering, city suggestions, direct-backend access checks and storage failures. Routing calls are mocked and API tests use an isolated in-memory cache, so the suite needs neither the external routing service nor Redis. A deployed smoke test is still needed to verify actual Redis credentials and external-service connectivity.
+The 16 tests cover range boundaries, unreachable stations, cheaper-station purchase decisions, spatial filtering, valid/invalid inputs, route caching, map rendering, city suggestions, direct-backend access checks, storage failures, and the distance-limit fallback. The fallback tests check the two-call limit, geometry conversion, cache reuse and disconnected-route handling. Routing calls are mocked and API tests use an isolated in-memory cache, so the suite needs neither the external routing service nor Redis. A deployed smoke test is still needed to verify actual Redis credentials and external-service connectivity.
 
 Import `Fuel.postman_collection.json` into Postman. Its collection variable `baseUrl` defaults to `https://ericonah.online`; change it to `http://127.0.0.1:3011` for local testing. Run all six requests in collection order: the first request saves `mapPath` and `longPlan` for the map and repeated-plan checks. No backend key is needed through the portfolio proxy.
 
@@ -209,6 +210,7 @@ The current setup uses separate Django and Next.js Vercel projects from the same
 | `DEBUG` | Set to `0` in production. |
 | `REDIS_URL` | Redis connection URL (`redis://` or `rediss://`), required for shared production storage on Vercel. An HTTPS REST URL is not interchangeable. |
 | `ROUTER_URL` | Optional alternative Valhalla-compatible route endpoint. |
+| `ROUTER_FALLBACK_URL` | Optional OSRM-compatible driving route base URL; defaults to `https://router.project-osrm.org/route/v1/driving`. |
 
 | Next.js environment variable | Purpose |
 | --- | --- |
