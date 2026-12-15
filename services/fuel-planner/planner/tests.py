@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from .fuel import Gap, optimize
 from .route import candidates
@@ -73,3 +74,27 @@ class ApiTests(SimpleTestCase):
     def test_direct_access_blocked(self):
         response = self.client.get("/private/fuel-planner", HTTP_X_PLANNER_KEY="")
         self.assertEqual(response.status_code, 404)
+
+    @patch("planner.views.cache.get", side_effect=RedisConnectionError("private connection details"))
+    def test_storage_outage_returns_safe_json(self, get):
+        with self.assertLogs("planner.views", level="ERROR") as logs:
+            response = self.client.get("/private/fuel-planner/api/route", self.query)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Route storage is unavailable", response.json()["error"])
+        self.assertNotIn("private connection details", response.content.decode())
+        self.assertNotIn("private connection details", " ".join(logs.output))
+
+    @patch("planner.views.cache.set", side_effect=PermissionError("Read-only file system"))
+    @patch("planner.views.road", return_value=([[-90, 40], [-89, 40]], 100))
+    def test_storage_write_failure_returns_json(self, road, cache_set):
+        with self.assertLogs("planner.views", level="ERROR"):
+            response = self.client.get("/private/fuel-planner/api/route", self.query)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Route storage is unavailable", response.json()["error"])
+
+    @patch("planner.views.cache.get", side_effect=RedisConnectionError("Unavailable"))
+    def test_map_storage_failure_returns_json(self, get):
+        with self.assertLogs("planner.views", level="ERROR"):
+            response = self.client.get("/private/fuel-planner/map/" + "a" * 64)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Route storage is unavailable", response.json()["error"])
