@@ -34,7 +34,13 @@ The Next.js route handler in src/app/private/fuel-planner/[[...path]]/route.ts s
 
 For a separate Django Vercel project, set the root directory to services/fuel-planner. The service-local vercel.json sets the build command to `python prepare.py`, using the committed CSV. Leave the dashboard Build Command override disabled, or set it to the same command. Remove any earlier command that downloads FUEL_CSV_URL. Vercel installs requirements.txt dependencies before this build command.
 
-The generated catalog.json remains ignored by Git and is regenerated for each deployment. To update prices, replace the committed CSV, commit and push it, then redeploy. This configures dataset preparation only; the Django entry point, Python version, shared cache and environment settings still need their Vercel deployment configuration.
+The generated catalog.json remains ignored by Git and is regenerated for each deployment. To update prices, replace the committed CSV, commit and push it, then redeploy.
+
+### Vercel route storage
+
+Set REDIS_URL in the Django Vercel project's environment variables to the Redis connection string supplied by your provider (`redis://` or `rediss://`, not an HTTPS REST endpoint). Django uses its Redis cache backend when this variable is present. The Redis client is included in requirements.txt. The one-hour route and map cache is shared across function instances; a temporary local directory is not sufficient for reliable map requests.
+
+Redeploy Django after adding or updating REDIS_URL. Without it, the local file cache is used for development; this is not suitable for Vercel's read-only application filesystem. Cache connection or write failures return HTTP 503 with a safe JSON error rather than an HTML server-error page. No Redis credentials belong in Git or browser code. The portfolio Next.js project does not need REDIS_URL.
 
 ### 1. Review before pushing
 

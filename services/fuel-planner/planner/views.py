@@ -1,8 +1,11 @@
 import hashlib
+import logging
+from functools import wraps
 from itertools import islice
 from decimal import Decimal, InvalidOperation
 
 import requests
+from redis.exceptions import RedisError
 from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
@@ -11,6 +14,20 @@ from django.views.decorators.http import require_GET
 
 from .fuel import Gap, MPG, RANGE, money, optimize
 from .route import candidates, catalog, location, road
+
+logger = logging.getLogger(__name__)
+
+
+def cache_errors(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except (RedisError, OSError):
+            # Do not log connection URLs or exception messages containing credentials.
+            logger.error("Planner storage operation failed")
+            return JsonResponse({"error": "Route storage is unavailable. Please try again shortly."}, status=503)
+    return wrapped
 
 
 @require_GET
@@ -34,6 +51,7 @@ def cities(request):
 
 
 @require_GET
+@cache_errors
 def plan(request):
     try:
         start, finish = (location(request.GET.get(k, "")) for k in ("start", "finish"))
@@ -79,6 +97,7 @@ def plan(request):
 
 
 @require_GET
+@cache_errors
 def route_map(request, token):
     data = cache.get(token)
     if data is None:
