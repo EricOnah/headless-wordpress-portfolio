@@ -48,13 +48,13 @@ Full tank · 500 miles of range · 10 mpg
 </header>
 <form action="{% url 'plan' %}">
 <div class="row">
-<label>Start<input required name="start" list="origins" placeholder="Choose or type a US city" value="{{ request.GET.start }}" autocomplete="off" aria-describedby="city-help"></label>
+<label>Start<input required name="start" list="origins" placeholder="Choose or type a US city" value="" autocomplete="off" aria-describedby="city-help"></label>
 <button id="swap" type="button" aria-label="Swap start and finish">⇄</button>
-<label>Finish<input required name="finish" list="destinations" placeholder="Choose or type a US city" value="{{ request.GET.finish }}" autocomplete="off" aria-describedby="city-help"></label>
+<label>Finish<input required name="finish" list="destinations" placeholder="Choose or type a US city" value="" autocomplete="off" aria-describedby="city-help"></label>
 </div>
 <datalist id="origins">{% for city in sample_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
 <datalist id="destinations">{% for city in sample_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
-<p id="city-help">Choose from 20 random US cities, or type at least two letters to search all supported cities. Refresh for a new selection.</p>
+<p id="city-help">Choose a suggested city or type at least two letters to search.</p>
 <div class="row bottom">
 <label>Starting fuel price ($/gal) <small>Optional</small>
 <input name="initial_price" type="number" step="any" min="0" max="100" placeholder="e.g. 3.20" value="{{ request.GET.initial_price }}"></label>
@@ -67,6 +67,15 @@ Full tank · 500 miles of range · 10 mpg
 const form=document.querySelector('form'), {start,finish}=form.elements;
 const submit=document.querySelector('#submit'), error=document.querySelector('#error');
 const sampleCities=Array.from(document.querySelector('#origins').options, option=>option.value);
+function clearCities(){
+  for(const input of [start,finish]){
+    input.value='';
+    input.list.replaceChildren(...sampleCities.map(city=>new Option(city,city)));
+  }
+  error.hidden=true;
+}
+clearCities();
+window.addEventListener('pageshow',clearCities);
 function fill(a,b){
   start.value=a;
   finish.value=b;

@@ -17,6 +17,7 @@ from .fuel import Gap, MPG, RANGE, money, optimize
 from .route import candidates, catalog, location, road
 
 logger = logging.getLogger(__name__)
+PLAN_NOTE = "Assumes a full tank at departure. Costs exclude existing fuel and detours. City markers are approximate."
 
 
 def cache_errors(view):
@@ -86,12 +87,10 @@ def plan(request):
                     distance_miles=round(miles, 2),
                     gallons_used=round(miles / MPG, 3), starting_gallons=RANGE / MPG,
                     total_spent_usd=money(spent), fuel_consumed_cost_usd=total,
-                    note="Starts full. Spending excludes existing fuel. City markers are estimates. "
-                         "Detours are excluded. Verify station access and range before driving.",
                     stops=stops, route={"type": "LineString", "coordinates": coords})
         cache.set(token, data, 3600)
     url = reverse("map", args=[token])
-    return JsonResponse({"map_url": url, **data})
+    return JsonResponse({"map_url": url, **data, "note": PLAN_NOTE})
 
 
 @require_GET
@@ -100,5 +99,5 @@ def route_map(request, token):
     data = cache.get(token)
     if data is None:
         raise Http404("Map expired. Request a new route.")
-    return render(request, "map.html", {"data": data})
+    return render(request, "map.html", {"data": {**data, "note": PLAN_NOTE}})
 

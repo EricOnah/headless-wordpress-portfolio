@@ -100,10 +100,9 @@ class ApiTests(SimpleTestCase):
         self.assertEqual(get.call_count, 2)
 
 
-    def test_planner_prefill(self):
+    def test_planner_starts_with_empty_cities(self):
         response = self.client.get("/private/fuel-planner", self.query)
-        self.assertContains(response, 'value="Chicago, IL"')
-        self.assertContains(response, 'value="Dallas, TX"')
+        self.assertContains(response, 'value="" autocomplete="off"', count=2)
 
     def test_city_suggestions(self):
         self.assertEqual(self.client.get("/private/fuel-planner/api/cities?q=c").json(), [])

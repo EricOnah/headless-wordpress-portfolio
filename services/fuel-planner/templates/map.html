@@ -15,7 +15,7 @@ button:hover{background:#eef8f6}b{display:block}.pin{background:#ffcf61;border:2
 @media(max-width:740px){body{display:flex;flex-direction:column-reverse}main{height:auto;padding:20px}#map{height:48vh;position:sticky;top:0}}
 </style>
 <main>
-<header><a style="color:inherit" href="{% url 'home' %}?start={{ data.start|urlencode }}&amp;finish={{ data.finish|urlencode }}{% if data.initial_price != None %}&amp;initial_price={{ data.initial_price|urlencode }}{% endif %}">&larr; EDIT ROUTE</a></header>
+<header><a style="color:inherit" href="{% url 'home' %}{% if data.initial_price != None %}?initial_price={{ data.initial_price|urlencode }}{% endif %}">&larr; EDIT ROUTE</a></header>
 <h1>{{ data.start }} → {{ data.finish }}</h1>
 <section>{{ data.distance_miles }} miles · {{ data.gallons_used|floatformat:2 }} gallons
 <strong>${{ data.total_spent_usd|floatformat:2 }}</strong>Fuel bought en route
