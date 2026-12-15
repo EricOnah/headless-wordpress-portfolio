@@ -76,6 +76,9 @@ wp-cli.local.yml
 *.tsbuildinfo
 next-env.d.ts
 
+# Next.js-generated coding agent guidance
+/AGENTS.md
+
 # local artifacts
 /README.md
 /cms/subscriptions-setup.md

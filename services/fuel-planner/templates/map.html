@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel plan | {{ data.start }} to {{ data.finish }}</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui;color:#143431;display:grid;grid-template-columns:min(410px,40vw) 1fr}
+main{height:100vh;overflow:auto;padding:28px}#map{height:100vh;background:#e3ebe8}
+h1{font-size:24px;line-height:1.25}small,p{color:#526b68}header{font-weight:bold;color:#087667;letter-spacing:2px;font-size:12px}
+section{background:#103c39;color:white;padding:18px;border-radius:14px}strong{display:block;font-size:30px}
+button{display:block;text-align:left;font:inherit;width:100%;border:0;border-top:1px solid #dae5e2;background:white;padding:16px 0;color:inherit;cursor:pointer}
+button:hover{background:#eef8f6}b{display:block}.pin{background:#ffcf61;border:2px solid #173e3c;border-radius:50%;text-align:center;font:bold 15px/26px system-ui;color:#143431}
+.end{background:#143431;color:white}
+@media(max-width:740px){body{display:flex;flex-direction:column-reverse}main{height:auto;padding:20px}#map{height:48vh;position:sticky;top:0}}
+</style>
+<main>
+<header><a style="color:inherit" href="{% url 'home' %}?start={{ data.start|urlencode }}&amp;finish={{ data.finish|urlencode }}{% if data.initial_price != None %}&amp;initial_price={{ data.initial_price|urlencode }}{% endif %}">&larr; EDIT ROUTE</a></header>
+<h1>{{ data.start }} → {{ data.finish }}</h1>
+<section>{{ data.distance_miles }} miles · {{ data.gallons_used|floatformat:2 }} gallons
+<strong>${{ data.total_spent_usd|floatformat:2 }}</strong>Fuel bought en route
+{% if data.fuel_consumed_cost_usd != None %}<br>Including fuel consumed from the starting tank &nbsp; ${{ data.fuel_consumed_cost_usd|floatformat:2 }}{% endif %}</section>
+<p>{{ data.note }}</p>
+<h3>Fuel stops ({{ data.stops|length }})</h3>
+{% for s in data.stops %}
+<button><small>{{ forloop.counter }} &nbsp; / &nbsp; Mile {{ s.mile }} · {{ s.city }}</small>
+<b>{{ s.name }}</b>{{ s.address }}<br>
+{{ s.gallons|floatformat:3 }} gal × ${{ s.price|floatformat:3 }} ≈ <b style="display:inline">${{ s.cost_usd|floatformat:2 }}</b><br>
+<small>{% if s.approximate %}City estimate{% else %}Station{% endif %} · {{ s.offset_miles }} mi from route</small></button>
+{% empty %}The starting tank covers this trip.{% endfor %}
+<p><small>Routing by Valhalla · City data from <a href="https://www.geonames.org/">GeoNames</a></small></p>
+</main>
+<div id="map" aria-label="Driving route"></div>
+{{ data|json_script:"plan" }}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const plan=JSON.parse(document.getElementById('plan').textContent);
+const map=L.map('map');
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+ attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19
+}).addTo(map);
+const route=L.geoJSON(plan.route,{color:'#047467',weight:5}).addTo(map);
+map.fitBounds(route.getBounds(),{padding:[35,35]});
+function pin([lon,lat],label,title,end=false){
+ const icon=L.divIcon({className:'pin'+(end?' end':''),html:label,iconSize:[30,30]});
+ const text=document.createElement('span');
+ text.textContent=title;
+ return L.marker([lat,lon],{icon}).addTo(map).bindPopup(text);
+}
+const points=plan.route.coordinates;
+pin(points[0],'A',plan.start,true);
+pin(points.at(-1),'B',plan.finish,true);
+plan.stops.forEach((s,i)=>{
+ const marker=pin(s.point,i+1,s.name+' · '+s.city+(s.approximate?' (city estimate)':''));
+ document.querySelectorAll('button')[i].onclick=()=>{
+   map.setView(marker.getLatLng(),11);
+   marker.openPopup();
+ };
+});
+</script>
+</html>

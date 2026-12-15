@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US fuel planner</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f3;color:#123934;font:16px/1.45 system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:clamp(20px,7vh,80px) 20px}
+header{position:relative;overflow:hidden;background:#103c39;color:white;border-radius:22px 22px 0 0;padding:34px}
+header b{font-size:12px;letter-spacing:2px;color:#ffda7e}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-1.6px;margin:6px 0}
+header svg{position:absolute;right:0;top:0;height:100%;width:35%}
+form{background:white;padding:32px;border-radius:0 0 22px 22px;box-shadow:0 8px 26px #1434310b}
+.row{display:flex;gap:14px;align-items:end}
+label{flex:1;min-width:0;font-size:14px;font-weight:650}
+input,button{font:inherit;color:inherit;border:1px solid #cad8d3;background:white;border-radius:10px;padding:13px 15px}
+input{display:block;width:100%;margin-top:7px;font-size:16px;font-weight:400}
+button{cursor:pointer;font-weight:600}
+button:hover{background:#e6f3ef}
+:focus-visible{outline:3px solid #de9a20;outline-offset:2px}
+#swap{font-size:21px;padding:10px 14px;line-height:29px}
+#submit{background:#067568;color:white;border:0;padding:15px 26px}
+#submit:hover{background:#09574e}
+#submit:disabled{opacity:.65;cursor:progress}
+.bottom{margin-top:22px;justify-content:space-between}
+.bottom label{max-width:300px}
+small,p{color:#546f68;font-weight:400}
+h2{font-size:21px;margin:34px 0 3px}
+p{margin:0 0 16px;font-size:14px}
+.examples{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.examples button{text-align:left;padding:19px;line-height:1.65}
+.examples small{display:block;font-size:13px;margin-bottom:9px}
+.examples span{display:block}
+.examples span:last-child:before{content:"↳ ";color:#067568}
+#error{margin:16px 0 0;color:#a03223}
+@media(max-width:700px){
+header svg{display:none}header,form{padding:21px}
+.row{display:grid;gap:10px}.bottom label{max-width:none}
+#swap{position:absolute;right:44px;transform:translateY(4px);align-self:center;background:#eef6f2;padding:1px 10px}
+.examples{grid-template-columns:1fr}.examples span{display:inline}
+.examples span:last-child:before{content:" → "}.examples small{margin:0}
+}
+</style>
+<main>
+<header>
+<b>FUEL PLAN &nbsp; / &nbsp; USA</b>
+<h1>Plan your fuel stops</h1>
+Full tank · 500 miles of range · 10 mpg
+<svg viewBox="0 0 300 180" aria-hidden="true" fill="none">
+<path stroke="#31615b" stroke-width="18" d="M20 200 L130 90 H190 Q265 90 275 -10 M65 -10 L300 225"/>
+<path stroke="#ffe099" stroke-width="4" stroke-linecap="round" d="M38 130H107Q147 130 147 90T185 50H255"/>
+<g stroke="#ffda7e" stroke-width="5" fill="#103c39"><circle cx="38" cy="130" r="8"/><circle cx="147" cy="90" r="6"/><circle cx="255" cy="50" r="8"/></g>
+</svg>
+</header>
+<form action="{% url 'plan' %}">
+<div class="row">
+<label>Start<input required name="start" list="origins" placeholder="Chicago, IL" value="{{ request.GET.start }}" autocomplete="off"></label>
+<button id="swap" type="button" aria-label="Swap start and finish">⇄</button>
+<label>Finish<input required name="finish" list="destinations" placeholder="Dallas, TX" value="{{ request.GET.finish }}" autocomplete="off"></label>
+</div>
+<datalist id="origins"></datalist><datalist id="destinations"></datalist>
+<div class="row bottom">
+<label>Starting fuel price ($/gal) <small>Optional</small>
+<input name="initial_price" type="number" step="any" min="0" max="100" placeholder="e.g. 3.20" value="{{ request.GET.initial_price }}"></label>
+<button id="submit">Plan route &nbsp; →</button>
+</div>
+<p id="error" role="alert" hidden></p>
+</form>
+<h2>Suggested routes</h2>
+<p>Choose a trip to fill in both cities, then select Plan route.</p>
+<div class="examples">
+{% for start,finish,distance,kind in examples %}
+<button type="button" data-start="{{ start }}" data-finish="{{ finish }}">
+<small>{{ kind }} · ~{{ distance }}</small>
+<span>{{ start }}</span><span>{{ finish }}</span></button>
+{% endfor %}
+</div>
+</main>
+<script>
+const form=document.querySelector('form'), {start,finish}=form.elements;
+const submit=document.querySelector('#submit'), error=document.querySelector('#error');
+function fill(a,b){
+  start.value=a;
+  finish.value=b;
+  error.hidden=true;
+  submit.focus();
+}
+document.querySelector('#swap').onclick=()=>fill(finish.value,start.value);
+document.querySelectorAll('.examples button').forEach(button=>{
+  button.onclick=()=>fill(button.dataset.start,button.dataset.finish);
+});
+for(const input of [start,finish]){
+  let timer;
+  input.oninput=()=>{
+    clearTimeout(timer);
+    input.list.replaceChildren();
+    const q=input.value.trim();
+    if(q.length<2)return;
+    timer=setTimeout(async()=>{
+      try{
+        const response=await fetch("{% url 'cities' %}?q="+encodeURIComponent(q));
+        const cities=await response.json();
+        if(input.value.trim()===q)input.list.replaceChildren(...cities.map(city=>new Option(city,city)));
+      }catch{ /* Manual entry still works. */ }
+    },180);
+  };
+}
+form.onsubmit=async event=>{
+  event.preventDefault();
+  const params=new URLSearchParams(new FormData(form));
+  if(!params.get('initial_price'))params.delete('initial_price');
+  error.hidden=true;
+  const controls=document.querySelectorAll('input,button');
+  controls.forEach(el=>el.disabled=true);
+  submit.textContent='Planning…';
+  try{
+    const response=await fetch(form.action+'?'+params);
+    const data=await response.json();
+    if(response.ok){location.assign(data.map_url);return;}
+    error.textContent=data.error;
+  }catch{
+    error.textContent='Could not load the route. Please try again.';
+  }finally{
+    controls.forEach(el=>el.disabled=false);
+    submit.textContent='Plan route →';
+  }
+  error.hidden=false;
+};
+</script>
+</html>
