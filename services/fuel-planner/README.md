@@ -70,6 +70,8 @@ Open http://127.0.0.1:3011/private/fuel-planner.
 
 Both city inputs offer the same 20 randomly selected supported cities on page load. Refresh for a new selection, or type at least two letters to search the full city catalog. Clearing a field restores the sample options.
 
+Start and Finish are empty on each page load, refresh, and history restoration. Returning through Edit route also starts with empty cities; the optional starting-fuel price is retained in that link.
+
 The launcher starts Django on `127.0.0.1:8011` and Next.js on `127.0.0.1:3011`, generates a temporary shared key, and passes it to both processes. Use this launcher instead of running Next.js alone. Stop it with Ctrl+C. The two ports must be available.
 
 Redis is optional locally. If `REDIS_URL` is already exported, Django uses that Redis instance; otherwise it uses `.cache/`. Secrets are supplied through process environment variables; Django does not automatically load a service-local `.env` file.
