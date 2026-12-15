@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.tmp
+*.sqlite3
+.env
+catalog.json
+
+fuel-prices-for-be-assessment.csv
+.cache/
+.tools/

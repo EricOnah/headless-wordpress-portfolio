@@ -1,0 +1,8 @@
+Django==6.1.4
+requests==2.34.2
+geonamescache==3.0.2
+shapely==2.2.0
+pyproj==3.8.0
+polyline==2.0.5
+numpy==2.5.5
+gunicorn==27.0.1

@@ -1,0 +1,62 @@
+{
+  "info": {
+    "name": "US Fuel Planner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Multiple stops",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Chicago%2C%20IL&finish=Dallas%2C%20TX&initial_price=3.20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Short drive",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Dallas%2C%20TX&finish=Fort%20Worth%2C%20TX&initial_price=3.20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject Canadian origin",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Toronto%2C%20ON&finish=Dallas%2C%20TX&initial_price=3.20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
