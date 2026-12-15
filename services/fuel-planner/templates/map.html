@@ -28,7 +28,7 @@ button:hover{background:#eef8f6}b{display:block}.pin{background:#ffcf61;border:2
 {{ s.gallons|floatformat:3 }} gal × ${{ s.price|floatformat:3 }} ≈ <b style="display:inline">${{ s.cost_usd|floatformat:2 }}</b><br>
 <small>{% if s.approximate %}City estimate{% else %}Station{% endif %} · {{ s.offset_miles }} mi from route</small></button>
 {% empty %}The starting tank covers this trip.{% endfor %}
-<p><small>Routing by Valhalla · City data from <a href="https://www.geonames.org/">GeoNames</a></small></p>
+<p><small>Routing by Valhalla / <a href="https://project-osrm.org/">OSRM</a> · City data from <a href="https://www.geonames.org/">GeoNames</a></small></p>
 </main>
 <div id="map" aria-label="Driving route"></div>
 {{ data|json_script:"plan" }}

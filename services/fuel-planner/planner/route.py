@@ -29,6 +29,22 @@ def location(value):
     return key
 
 
+def fallback_road(locations):
+    coordinates = ";".join(f"{point['lon']},{point['lat']}" for point in locations)
+    response = requests.get(f"{settings.ROUTER_FALLBACK.rstrip('/')}/{coordinates}",
+                            params={"overview": "full", "geometries": "geojson", "steps": "false"},
+                            headers={"User-Agent": "USFuelPlannerAssessment/1.0"},
+                            timeout=(3, 8))
+    result = response.json()
+    if result.get("code") in {"NoRoute", "NoSegment"}:
+        raise ValueError("No connected driving route was found between these cities.")
+    response.raise_for_status()
+    if result.get("code") != "Ok":
+        raise requests.RequestException("Fallback routing service returned an invalid result.")
+    route = result["routes"][0]
+    return route["geometry"]["coordinates"], route["distance"] / METER_PER_MILE
+
+
 def road(start, finish):
     cities = catalog()["cities"]
     locations = [{"lon": cities[k][0], "lat": cities[k][1]} for k in (start, finish)]
@@ -39,13 +55,22 @@ def road(start, finish):
         return saved
     response = requests.get(settings.ROUTER, params={"json": query},
                             headers={"User-Agent": "USFuelPlannerAssessment/1.0"},
-                            timeout=(4, 15))
+                            timeout=(3, 8))
     if response.status_code == 400:
-        raise ValueError("The routing service could not plan this drive.")
-    response.raise_for_status()
-    trip = response.json()["trip"]
-    coords = polyline.decode(trip["legs"][0]["shape"], precision=6, geojson=True)
-    miles = trip["summary"]["length"] / 1.609344
+        code = response.json().get("error_code")
+        if code == 154:
+            # The public Valhalla server limits route distance. Fetch the entire
+            # drive from OSRM in one additional call, preserving real road geometry.
+            coords, miles = fallback_road(locations)
+        elif code in {170, 171, 442}:
+            raise ValueError("No connected driving route was found between these cities.")
+        else:
+            raise requests.RequestException("Routing service rejected the request.")
+    else:
+        response.raise_for_status()
+        trip = response.json()["trip"]
+        coords = polyline.decode(trip["legs"][0]["shape"], precision=6, geojson=True)
+        miles = trip["summary"]["length"] / 1.609344
     if len(coords) < 2 or miles <= 0:
         raise ValueError("No driving distance between these locations.")
     cache.set(key, (coords, miles), 3600)

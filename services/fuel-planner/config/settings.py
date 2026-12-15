@@ -15,6 +15,7 @@ TEMPLATES = [{
     "DIRS": [BASE_DIR / "templates"], "OPTIONS": {"context_processors": ["django.template.context_processors.request"]},
 }]
 ROUTER = os.getenv("ROUTER_URL", "https://valhalla1.openstreetmap.de/route")
+ROUTER_FALLBACK = os.getenv("ROUTER_FALLBACK_URL", "https://router.project-osrm.org/route/v1/driving")
 
 
 
