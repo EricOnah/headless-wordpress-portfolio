@@ -1,5 +1,6 @@
 import hashlib
 import logging
+from random import sample
 from functools import wraps
 from itertools import islice
 from decimal import Decimal, InvalidOperation
@@ -32,12 +33,9 @@ def cache_errors(view):
 
 @require_GET
 def home(request):
+    city_names = list(catalog()["cities"])
     return render(request, "home.html", {
-        "examples": [
-            ("Dallas, TX", "Fort Worth, TX", "33 mi", "Short drive"),
-            ("Atlanta, GA", "Miami, FL", "664 mi", "One fuel stop"),
-            ("Chicago, IL", "Dallas, TX", "969 mi", "Multiple stops"),
-        ],
+        "sample_cities": sorted(sample(city_names, min(20, len(city_names)))),
     })
 
 
