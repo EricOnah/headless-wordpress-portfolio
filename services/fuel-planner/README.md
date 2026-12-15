@@ -13,7 +13,7 @@ bash services/fuel-planner/local.sh
 
 Open [the planner](http://127.0.0.1:3011/private/fuel-planner). Select a suggested trip or type a US city and two-letter state code for each endpoint. Select Plan route and use Edit route to return. Ctrl+C stops both processes. The launcher creates a temporary server key and passes it to Next.js and Django without modifying the portfolio environment files. Use this launcher instead of npm run dev alone. No WordPress changes are required.
 
-For a fresh clone, install the existing portfolio dependencies with npm ci. Place fuel-prices-for-be-assessment.csv in services/fuel-planner. The CSV, Python environment, generated catalog and cache are deliberately ignored by Git. From the repository root run
+For a fresh clone, install the existing portfolio dependencies with npm ci. The fuel-prices-for-be-assessment.csv dataset is included in Git under services/fuel-planner. The Python environment, generated catalog and cache remain ignored by Git. From the repository root run
 
 ```bash
 cd services/fuel-planner
@@ -30,21 +30,27 @@ Run prepare.py again after changing prices or adding coordinates.csv. Restart Dj
 
 The Next.js route handler in src/app/private/fuel-planner/[[...path]]/route.ts serves the planner on the portfolio domain. It forwards only the planner, city search, route and map requests to Django. The browser never needs the backend key. The existing Vercel project and WordPress configuration stay in place. Django needs a separate Python service. The steps below use Render as an example.
 
+### Vercel dataset build
+
+For a separate Django Vercel project, set the root directory to services/fuel-planner. The service-local vercel.json sets the build command to `python prepare.py`, using the committed CSV. Leave the dashboard Build Command override disabled, or set it to the same command. Remove any earlier command that downloads FUEL_CSV_URL. Vercel installs requirements.txt dependencies before this build command.
+
+The generated catalog.json remains ignored by Git and is regenerated for each deployment. To update prices, replace the committed CSV, commit and push it, then redeploy. This configures dataset preparation only; the Django entry point, Python version, shared cache and environment settings still need their Vercel deployment configuration.
+
 ### 1. Review before pushing
 
-Check git status on develop. Include the Next.js route handler and services/fuel-planner source files in your own commit. Git does not include the ignored CSV. Check automatic deployment settings in both providers before pushing if you want to control release timing. Use a preview first. Only publish the fuel data if you have permission to use it in a publicly accessible demo.
+Check git status on develop. Include the Next.js route handler and services/fuel-planner source files in your own commit. Git includes the fuel CSV so builds do not need an external data download. Check automatic deployment settings in both providers before pushing if you want to control release timing. Use a preview first. Only publish the fuel data if you have permission to use it in a publicly accessible demo.
 
 ### 2. Configure Django
 
 Create a [Python web service](https://render.com/docs/web-services) for the repository. Use [root directory](https://render.com/docs/monorepo-support) services/fuel-planner and choose the branch you intend to release. Start with one instance so map requests share the local file cache.
 
-Provide the CSV at build time. One option is to put it in private object storage and configure FUEL_CSV_URL as a read-only, signed HTTPS download URL in the backend environment. Refresh an expired URL before rebuilding. Do not expose it in Next.js. Use this build command
+The CSV is included in the repository. Generate catalog.json during the build from that committed CSV; no FUEL_CSV_URL is needed. For the Render example, use this build command
 
 ```bash
-python -m pip install -r requirements.txt && curl -fsS "$FUEL_CSV_URL" -o fuel-prices-for-be-assessment.csv && python prepare.py && python manage.py test
+python -m pip install -r requirements.txt && python prepare.py && python manage.py test
 ```
 
-Expect 6,044 distinct stations with the original file. If the CSV is already included in an authorized private checkout, omit the curl step. Use this start command
+Expect 6,044 distinct stations with the original file. Use this start command
 
 ```bash
 gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 40
@@ -59,7 +65,6 @@ Configure these backend variables through the [service environment settings](htt
 | FUEL_PLANNER_KEY | Generate a second independent value using openssl rand -hex 32 |
 | PLANNER_HOSTS | Actual Django hostname only, such as your-service.onrender.com |
 | DEBUG | 0 |
-| FUEL_CSV_URL | Private download URL if using the curl step |
 | ROUTER_URL | Optional Valhalla-compatible /route endpoint for larger traffic |
 
 Use the default TCP health check. HTTP requests without the server key receive 404 by design. Cache entries expire after an hour and can disappear on service restart. For multiple instances use a shared cache.

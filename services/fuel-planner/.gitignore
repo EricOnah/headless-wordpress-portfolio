@@ -5,6 +5,5 @@ __pycache__/
 .env
 catalog.json
 
-fuel-prices-for-be-assessment.csv
 .cache/
 .tools/
