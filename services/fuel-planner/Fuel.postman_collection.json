@@ -1,32 +1,103 @@
 {
   "info": {
-    "name": "US Fuel Planner",
+    "name": "US Fuel Planner - Live Assessment",
+    "description": "Live assessment API checks for route planning, fuel-cost calculations, map retrieval, cached-result consistency, suggestions and US-only validation. Run in collection order. The vehicle starts with 50 gallons (500 miles at 10 mpg). No backend key is required through the public portfolio proxy. Override baseUrl to http://127.0.0.1:3011 for local testing. mapPath and longPlan are generated during the run. Response-time measurements are observations, not a fixed performance guarantee.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://ericonah.online",
+      "type": "string"
+    }
+  ],
   "item": [
     {
-      "name": "Multiple stops",
+      "name": "Multiple stops - Chicago to Dallas",
       "request": {
         "method": "GET",
-        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Chicago%2C%20IL&finish=Dallas%2C%20TX&initial_price=3.20"
+        "header": [],
+        "url": "{{baseUrl}}/private/fuel-planner/api/route?start=Chicago%2C%20IL&finish=Dallas%2C%20TX&initial_price=3.20",
+        "description": "Plan a long trip. Checks route geometry, reachable purchases, 50-gallon capacity, and both cost totals. Saves mapPath for the next request. Starts with a full tank."
       },
       "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('mapPath');",
+              "pm.collectionVariables.unset('longPlan');"
+            ]
+          }
+        },
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(200));"
+              "pm.test('HTTP 200 and JSON', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+              "});",
+              "const planData = pm.response.json();",
+              "pm.test('Valid driving geometry and fuel consumption', () => {",
+              "  pm.expect(planData.distance_miles).to.be.a('number').above(0);",
+              "  pm.expect(planData.starting_gallons).to.equal(50);",
+              "  pm.expect(planData.gallons_used).to.be.closeTo(planData.distance_miles / 10, 0.002);",
+              "  pm.expect(planData.route.type).to.equal('LineString');",
+              "  pm.expect(planData.route.coordinates.length).to.be.above(1);",
+              "  planData.route.coordinates.forEach(point => {",
+              "    pm.expect(point[0]).to.be.within(-180, 180);",
+              "    pm.expect(point[1]).to.be.within(-90, 90);",
+              "  });",
+              "});",
+              "pm.test('Purchases respect tank capacity and cover the route', () => {",
+              "  let range = 500;",
+              "  let previous = 0;",
+              "  planData.stops.forEach(stop => {",
+              "    pm.expect(stop.mile).to.be.at.least(previous);",
+              "    range -= stop.mile - previous;",
+              "    pm.expect(range).to.be.at.least(-0.1);",
+              "    pm.expect(stop.gallons).to.be.above(0);",
+              "    pm.expect(stop.price).to.be.above(0);",
+              "    pm.expect(stop.cost_usd).to.be.closeTo(stop.gallons * stop.price, 0.02);",
+              "    range += stop.gallons * 10;",
+              "    pm.expect(range).to.be.at.most(500.1);",
+              "    previous = stop.mile;",
+              "  });",
+              "  pm.expect(range - (planData.distance_miles - previous)).to.be.at.least(-0.1);",
+              "});",
+              "pm.test('Costs reconcile with purchases and starting fuel', () => {",
+              "  const purchases = planData.stops.reduce((sum, stop) => sum + stop.cost_usd, 0);",
+              "  pm.expect(planData.total_spent_usd).to.be.closeTo(purchases, 0.01 * (planData.stops.length + 1));",
+              "  const startingCost = Math.min(planData.distance_miles, 500) / 10 * 3.20;",
+              "  pm.expect(planData.fuel_consumed_cost_usd).to.be.closeTo(planData.total_spent_usd + startingCost, 0.02);",
+              "});",
+              "pm.test('Map link stays on the planner path', () => {",
+              "  pm.expect(planData.map_url).to.match(/^\\/private\\/fuel-planner\\/map\\/[a-f0-9]{64}$/);",
+              "});",
+              "",
+              "pm.test('Long trip selects multiple fuel purchases', () => {",
+              "  pm.expect(planData.start).to.equal('CHICAGO, IL');",
+              "  pm.expect(planData.finish).to.equal('DALLAS, TX');",
+              "  pm.expect(planData.distance_miles).to.be.above(500);",
+              "  pm.expect(planData.stops.length).to.be.at.least(2);",
+              "});",
+              "pm.collectionVariables.set('mapPath', planData.map_url);",
+              "pm.collectionVariables.set('longPlan', JSON.stringify(planData));"
             ]
           }
         }
       ]
     },
     {
-      "name": "Short drive",
+      "name": "Open generated route map",
       "request": {
         "method": "GET",
-        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Dallas%2C%20TX&finish=Fort%20Worth%2C%20TX&initial_price=3.20"
+        "header": [],
+        "url": "{{baseUrl}}{{mapPath}}",
+        "description": "Run Multiple stops first. Confirms the generated HTML map can retrieve the cached plan on the same public hostname."
       },
       "event": [
         {
@@ -34,7 +105,130 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(200));"
+              "pm.test('Map returns HTML successfully', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html');",
+              "  pm.expect(pm.response.text()).to.include('Fuel plan');",
+              "  pm.expect(pm.response.text()).to.include('CHICAGO, IL');",
+              "  pm.expect(pm.response.text()).to.include('DALLAS, TX');",
+              "  pm.expect(pm.response.text()).to.include('L.geoJSON');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat long trip - cached result",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/private/fuel-planner/api/route?start=Chicago%2C%20IL&finish=Dallas%2C%20TX&initial_price=3.20",
+        "description": "Repeat the long-trip request and compare its result. Inspect runner response times; identical results alone do not prove a Redis cache hit."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Repeated plan returns HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Repeated plan matches the first response', () => {",
+              "  pm.expect(pm.response.json()).to.deep.equal(JSON.parse(pm.collectionVariables.get('longPlan')));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Short drive - starting tank covers trip",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/private/fuel-planner/api/route?start=Dallas%2C%20TX&finish=Fort%20Worth%2C%20TX&initial_price=3.20",
+        "description": "No purchases are needed for this trip. Cost including fuel consumed from the starting tank should still be positive."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and JSON', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+              "});",
+              "const planData = pm.response.json();",
+              "pm.test('Valid driving geometry and fuel consumption', () => {",
+              "  pm.expect(planData.distance_miles).to.be.a('number').above(0);",
+              "  pm.expect(planData.starting_gallons).to.equal(50);",
+              "  pm.expect(planData.gallons_used).to.be.closeTo(planData.distance_miles / 10, 0.002);",
+              "  pm.expect(planData.route.type).to.equal('LineString');",
+              "  pm.expect(planData.route.coordinates.length).to.be.above(1);",
+              "  planData.route.coordinates.forEach(point => {",
+              "    pm.expect(point[0]).to.be.within(-180, 180);",
+              "    pm.expect(point[1]).to.be.within(-90, 90);",
+              "  });",
+              "});",
+              "pm.test('Purchases respect tank capacity and cover the route', () => {",
+              "  let range = 500;",
+              "  let previous = 0;",
+              "  planData.stops.forEach(stop => {",
+              "    pm.expect(stop.mile).to.be.at.least(previous);",
+              "    range -= stop.mile - previous;",
+              "    pm.expect(range).to.be.at.least(-0.1);",
+              "    pm.expect(stop.gallons).to.be.above(0);",
+              "    pm.expect(stop.price).to.be.above(0);",
+              "    pm.expect(stop.cost_usd).to.be.closeTo(stop.gallons * stop.price, 0.02);",
+              "    range += stop.gallons * 10;",
+              "    pm.expect(range).to.be.at.most(500.1);",
+              "    previous = stop.mile;",
+              "  });",
+              "  pm.expect(range - (planData.distance_miles - previous)).to.be.at.least(-0.1);",
+              "});",
+              "pm.test('Costs reconcile with purchases and starting fuel', () => {",
+              "  const purchases = planData.stops.reduce((sum, stop) => sum + stop.cost_usd, 0);",
+              "  pm.expect(planData.total_spent_usd).to.be.closeTo(purchases, 0.01 * (planData.stops.length + 1));",
+              "  const startingCost = Math.min(planData.distance_miles, 500) / 10 * 3.20;",
+              "  pm.expect(planData.fuel_consumed_cost_usd).to.be.closeTo(planData.total_spent_usd + startingCost, 0.02);",
+              "});",
+              "pm.test('Map link stays on the planner path', () => {",
+              "  pm.expect(planData.map_url).to.match(/^\\/private\\/fuel-planner\\/map\\/[a-f0-9]{64}$/);",
+              "});",
+              "",
+              "pm.test('Short trip uses the starting tank without purchases', () => {",
+              "  pm.expect(planData.distance_miles).to.be.below(500);",
+              "  pm.expect(planData.stops).to.deep.equal([]);",
+              "  pm.expect(planData.total_spent_usd).to.equal(0);",
+              "  pm.expect(planData.fuel_consumed_cost_usd).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US city suggestions",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/private/fuel-planner/api/cities?q=chicago",
+        "description": "Suggestions use the prebuilt local city catalog, without a geocoding API request."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('City suggestions return JSON and include Chicago', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const cities = pm.response.json();",
+              "  pm.expect(cities).to.be.an('array');",
+              "  pm.expect(cities).to.include('CHICAGO, IL');",
+              "  pm.expect(cities.length).to.be.at.most(12);",
+              "});"
             ]
           }
         }
@@ -44,7 +238,9 @@
       "name": "Reject Canadian origin",
       "request": {
         "method": "GET",
-        "url": "http://127.0.0.1:3011/private/fuel-planner/api/route?start=Toronto%2C%20ON&finish=Dallas%2C%20TX&initial_price=3.20"
+        "header": [],
+        "url": "{{baseUrl}}/private/fuel-planner/api/route?start=Toronto%2C%20ON&finish=Dallas%2C%20TX&initial_price=3.20",
+        "description": "Validates that locations outside the US catalog are rejected."
       },
       "event": [
         {
@@ -52,7 +248,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Expected HTTP status\", () => pm.response.to.have.status(400));"
+              "pm.test('Non-US origin returns a useful validation error', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+              "  pm.expect(pm.response.json().error).to.include('known US city');",
+              "});"
             ]
           }
         }

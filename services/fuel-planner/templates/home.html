@@ -26,20 +26,13 @@ button:hover{background:#e6f3ef}
 .bottom{margin-top:22px;justify-content:space-between}
 .bottom label{max-width:300px}
 small,p{color:#546f68;font-weight:400}
-h2{font-size:21px;margin:34px 0 3px}
 p{margin:0 0 16px;font-size:14px}
-.examples{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.examples button{text-align:left;padding:19px;line-height:1.65}
-.examples small{display:block;font-size:13px;margin-bottom:9px}
-.examples span{display:block}
-.examples span:last-child:before{content:"↳ ";color:#067568}
 #error{margin:16px 0 0;color:#a03223}
+#city-help{margin:12px 0 0}
 @media(max-width:700px){
 header svg{display:none}header,form{padding:21px}
 .row{display:grid;gap:10px}.bottom label{max-width:none}
 #swap{position:absolute;right:44px;transform:translateY(4px);align-self:center;background:#eef6f2;padding:1px 10px}
-.examples{grid-template-columns:1fr}.examples span{display:inline}
-.examples span:last-child:before{content:" → "}.examples small{margin:0}
 }
 </style>
 <main>
@@ -55,11 +48,13 @@ Full tank · 500 miles of range · 10 mpg
 </header>
 <form action="{% url 'plan' %}">
 <div class="row">
-<label>Start<input required name="start" list="origins" placeholder="Chicago, IL" value="{{ request.GET.start }}" autocomplete="off"></label>
+<label>Start<input required name="start" list="origins" placeholder="Choose or type a US city" value="{{ request.GET.start }}" autocomplete="off" aria-describedby="city-help"></label>
 <button id="swap" type="button" aria-label="Swap start and finish">⇄</button>
-<label>Finish<input required name="finish" list="destinations" placeholder="Dallas, TX" value="{{ request.GET.finish }}" autocomplete="off"></label>
+<label>Finish<input required name="finish" list="destinations" placeholder="Choose or type a US city" value="{{ request.GET.finish }}" autocomplete="off" aria-describedby="city-help"></label>
 </div>
-<datalist id="origins"></datalist><datalist id="destinations"></datalist>
+<datalist id="origins">{% for city in sample_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
+<datalist id="destinations">{% for city in sample_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
+<p id="city-help">Choose from 20 random US cities, or type at least two letters to search all supported cities. Refresh for a new selection.</p>
 <div class="row bottom">
 <label>Starting fuel price ($/gal) <small>Optional</small>
 <input name="initial_price" type="number" step="any" min="0" max="100" placeholder="e.g. 3.20" value="{{ request.GET.initial_price }}"></label>
@@ -67,19 +62,11 @@ Full tank · 500 miles of range · 10 mpg
 </div>
 <p id="error" role="alert" hidden></p>
 </form>
-<h2>Suggested routes</h2>
-<p>Choose a trip to fill in both cities, then select Plan route.</p>
-<div class="examples">
-{% for start,finish,distance,kind in examples %}
-<button type="button" data-start="{{ start }}" data-finish="{{ finish }}">
-<small>{{ kind }} · ~{{ distance }}</small>
-<span>{{ start }}</span><span>{{ finish }}</span></button>
-{% endfor %}
-</div>
 </main>
 <script>
 const form=document.querySelector('form'), {start,finish}=form.elements;
 const submit=document.querySelector('#submit'), error=document.querySelector('#error');
+const sampleCities=Array.from(document.querySelector('#origins').options, option=>option.value);
 function fill(a,b){
   start.value=a;
   finish.value=b;
@@ -87,15 +74,12 @@ function fill(a,b){
   submit.focus();
 }
 document.querySelector('#swap').onclick=()=>fill(finish.value,start.value);
-document.querySelectorAll('.examples button').forEach(button=>{
-  button.onclick=()=>fill(button.dataset.start,button.dataset.finish);
-});
 for(const input of [start,finish]){
   let timer;
   input.oninput=()=>{
     clearTimeout(timer);
-    input.list.replaceChildren();
     const q=input.value.trim();
+    input.list.replaceChildren(...(q.length<2?sampleCities:[]).map(city=>new Option(city,city)));
     if(q.length<2)return;
     timer=setTimeout(async()=>{
       try{
